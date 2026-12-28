@@ -11,7 +11,7 @@ Asistente de IA en español con Google Gemini y Anthropic Claude.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/bs3690521/novela-ai)
 
-El plan gratuito de Render puede suspender la web después de un periodo sin actividad; la primera visita posterior puede tardar mientras el servicio despierta. Gemini tiene cuotas gratuitas sujetas a límites y disponibilidad que pueden cambiar. Novela limita además el servicio compartido a 60 mensajes por minuto.
+Novela usa Gemini 3.5 Flash-Lite mediante la Interactions API. El plan gratuito de Render puede suspender la web después de un periodo sin actividad; la primera visita posterior puede tardar mientras el servicio despierta. Gemini tiene cuotas gratuitas sujetas a límites y disponibilidad que pueden cambiar. Novela limita además el servicio compartido a 60 mensajes por minuto.
 
 La API key se configura como variable privada en Render: nunca la pongas en el código o en la página pública. En modo público, el botón de configuración no permite verla ni reemplazarla. Todas las personas comparten la cuota de Gemini de esa clave, por lo que la web es pública y no tiene cuentas de usuario.
 

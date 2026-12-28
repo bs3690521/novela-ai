@@ -458,10 +458,9 @@
         <div class="settings-field">
           <label for="model-select">Versión de IA</label>
           <select id="model-select">
-            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite · Rápida</option>
-            <option value="gemini-2.5-flash">Gemini 2.5 Flash · Equilibrada</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · Rápida</option>
           </select>
-          <p class="settings-help" id="model-help">Flash-Lite prioriza velocidad; Flash ofrece un balance. Los límites gratuitos pueden cambiar.</p>
+          <p class="settings-help" id="model-help">Gemini 3.5 Flash-Lite prioriza la velocidad. La cuota gratuita puede tener límites.</p>
         </div>
         <div class="settings-field" id="key-field">
           <label for="api-key" id="api-key-label">API key de Google AI Studio</label>
@@ -659,7 +658,7 @@
           ? "Google AI Studio ofrece una cuota gratuita sujeta a límites, disponibilidad y cambios del proveedor."
           : "Anthropic puede cobrar por el uso según tu cuenta y el modelo elegido.";
         modelHelp.textContent = providerKey === "gemini"
-          ? "Flash-Lite prioriza velocidad; Flash ofrece un balance. Los límites gratuitos pueden cambiar."
+          ? "Gemini 3.5 Flash-Lite prioriza la velocidad. La cuota gratuita puede tener límites."
           : "Haiku prioriza velocidad; Sonnet ofrece un balance; Opus es para tareas más complejas.";
         getApiKey.hidden = providerKey !== "gemini";
       }

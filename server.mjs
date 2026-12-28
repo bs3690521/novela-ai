@@ -11,8 +11,7 @@ const providers = {
     name: "Google Gemini",
     freeTier: true,
     models: {
-      "gemini-2.5-flash-lite": "2.5 Flash-Lite · Rápida",
-      "gemini-2.5-flash": "2.5 Flash · Equilibrada"
+      "gemini-3.5-flash-lite": "3.5 Flash-Lite · Rápida"
     }
   },
   anthropic: {
@@ -128,16 +127,18 @@ async function handleChat(request, response) {
   chatRequestsInWindow += 1;
 
   const upstream = providerKey === "gemini"
-    ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    ? await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: messages.map(message => ({
-            role: message.role === "assistant" ? "model" : "user",
-            parts: [{ text: message.content }]
+          model,
+          input: messages.map(message => ({
+            type: message.role === "assistant" ? "model_output" : "user_input",
+            content: [{ type: "text", text: message.content }]
           })),
-          generationConfig: { maxOutputTokens: 1200 }
+          system_instruction: systemPrompt,
+          generation_config: { max_output_tokens: 1200 },
+          store: false
         }),
         signal: AbortSignal.timeout(60000)
       })
@@ -163,7 +164,13 @@ async function handleChat(request, response) {
     return;
   }
   const reply = providerKey === "gemini"
-    ? result?.candidates?.[0]?.content?.parts?.filter(item => typeof item.text === "string").map(item => item.text).join("\n").trim()
+    ? result?.steps
+      ?.filter(step => step.type === "model_output")
+      .flatMap(step => Array.isArray(step.content) ? step.content : [])
+      .filter(item => item.type === "text" && typeof item.text === "string")
+      .map(item => item.text)
+      .join("\n")
+      .trim()
     : Array.isArray(result?.content)
       ? result.content.filter(item => item.type === "text").map(item => item.text).join("\n").trim()
       : "";
