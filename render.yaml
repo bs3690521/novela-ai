@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: novela-ai
+    runtime: node
+    plan: free
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /api/status
+    envVars:
+      - key: NOVELA_PROVIDER
+        value: gemini
+      - key: NOVELA_PUBLIC_MODE
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
