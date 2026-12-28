@@ -7,6 +7,14 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const providers = {
+  groq: {
+    name: "Groq",
+    freeTier: true,
+    models: {
+      "openai/gpt-oss-20b": "GPT-OSS 20B · Rápida",
+      "openai/gpt-oss-120b": "GPT-OSS 120B · Avanzada"
+    }
+  },
   gemini: {
     name: "Google Gemini",
     freeTier: true,
@@ -25,6 +33,7 @@ const providers = {
   }
 };
 const apiKeys = {
+  groq: process.env.GROQ_API_KEY || "",
   gemini: process.env.GEMINI_API_KEY || "",
   anthropic: process.env.ANTHROPIC_API_KEY || ""
 };
@@ -32,8 +41,19 @@ const publicMode = process.env.NOVELA_PUBLIC_MODE === "true";
 const requestedProvider = process.env.NOVELA_PROVIDER;
 let activeProvider = Object.hasOwn(providers, requestedProvider)
   ? requestedProvider
-  : apiKeys.anthropic && !apiKeys.gemini ? "anthropic" : "gemini";
-const initialModel = process.env[activeProvider === "gemini" ? "GEMINI_MODEL" : "ANTHROPIC_MODEL"];
+  : apiKeys.groq
+    ? "groq"
+    : apiKeys.anthropic && !apiKeys.gemini
+      ? "anthropic"
+      : apiKeys.gemini
+        ? "gemini"
+        : "groq";
+const modelEnvironment = {
+  groq: "GROQ_MODEL",
+  gemini: "GEMINI_MODEL",
+  anthropic: "ANTHROPIC_MODEL"
+};
+const initialModel = process.env[modelEnvironment[activeProvider]];
 let activeModel = initialModel && Object.hasOwn(providers[activeProvider].models, initialModel)
   ? initialModel
   : Object.keys(providers[activeProvider].models)[0];
@@ -126,8 +146,22 @@ async function handleChat(request, response) {
   }
   chatRequestsInWindow += 1;
 
-  const upstream = providerKey === "gemini"
-    ? await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+  const upstream = providerKey === "groq"
+    ? await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...messages
+          ],
+          max_completion_tokens: 1200
+        }),
+        signal: AbortSignal.timeout(60000)
+      })
+    : providerKey === "gemini"
+      ? await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
@@ -142,38 +176,40 @@ async function handleChat(request, response) {
         }),
         signal: AbortSignal.timeout(60000)
       })
-    : await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01"
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1200,
-          system: systemPrompt,
-          messages
-        }),
-        signal: AbortSignal.timeout(60000)
-      });
+      : await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01"
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 1200,
+            system: systemPrompt,
+            messages
+          }),
+          signal: AbortSignal.timeout(60000)
+        });
   const result = await upstream.json().catch(() => null);
   if (!upstream.ok) {
     const message = result?.error?.message || `${provider.name} respondió con el estado ${upstream.status}.`;
     sendJson(response, upstream.status, { error: message });
     return;
   }
-  const reply = providerKey === "gemini"
-    ? result?.steps
+  const reply = providerKey === "groq"
+    ? result?.choices?.[0]?.message?.content?.trim()
+    : providerKey === "gemini"
+      ? result?.steps
       ?.filter(step => step.type === "model_output")
       .flatMap(step => Array.isArray(step.content) ? step.content : [])
       .filter(item => item.type === "text" && typeof item.text === "string")
       .map(item => item.text)
       .join("\n")
       .trim()
-    : Array.isArray(result?.content)
-      ? result.content.filter(item => item.type === "text").map(item => item.text).join("\n").trim()
-      : "";
+      : Array.isArray(result?.content)
+        ? result.content.filter(item => item.type === "text").map(item => item.text).join("\n").trim()
+        : "";
   if (!reply) {
     sendJson(response, 502, { error: `${provider.name} no devolvió texto. Intentá de nuevo.` });
     return;

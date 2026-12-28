@@ -450,23 +450,25 @@
         <div class="settings-field" id="provider-field">
           <label for="provider-select">Proveedor de IA</label>
           <select id="provider-select">
+            <option value="groq">Groq · Gratis con límites</option>
             <option value="gemini">Google Gemini · Gratis con límites</option>
             <option value="anthropic">Anthropic Claude · Según tu plan</option>
           </select>
-          <p class="settings-help" id="provider-help">Gemini ofrece una cuota gratuita sujeta a límites, disponibilidad y cambios del proveedor.</p>
+          <p class="settings-help" id="provider-help">Groq ofrece acceso gratuito con límites de uso que pueden cambiar.</p>
         </div>
         <div class="settings-field">
           <label for="model-select">Versión de IA</label>
           <select id="model-select">
-            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · Rápida</option>
+            <option value="openai/gpt-oss-20b">GPT-OSS 20B · Rápida</option>
+            <option value="openai/gpt-oss-120b">GPT-OSS 120B · Avanzada</option>
           </select>
-          <p class="settings-help" id="model-help">Gemini 3.5 Flash-Lite prioriza la velocidad. La cuota gratuita puede tener límites.</p>
+          <p class="settings-help" id="model-help">Elegí el modelo rápido o el más avanzado; ambos están sujetos a los límites gratuitos de Groq.</p>
         </div>
         <div class="settings-field" id="key-field">
-          <label for="api-key" id="api-key-label">API key de Google AI Studio</label>
-          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave de Google AI Studio">
+          <label for="api-key" id="api-key-label">API key de Groq</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave de Groq">
           <p class="settings-help" id="key-help">La clave se guarda solo en la memoria del servidor hasta reiniciarlo. No se almacena en el navegador.</p>
-          <a class="settings-help" id="get-api-key" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener clave gratis en Google AI Studio ↗</a>
+          <a class="settings-help" id="get-api-key" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Obtener API key gratis en Groq ↗</a>
         </div>
         <p class="settings-message" id="settings-message" role="status"></p>
         <div class="settings-actions">
@@ -631,7 +633,7 @@
           providerSelect.value = status.provider;
           setProviderOptions(status.provider, status.model);
           settingsMessage.textContent = publicMode
-            ? "Servidor público: el administrador configura GEMINI_API_KEY en Render; todos comparten su cuota."
+            ? "Servidor público: el administrador configura GROQ_API_KEY en Render; todos comparten su cuota."
             : "";
         } catch {
           modelStatus.textContent = "Servidor no disponible";
@@ -652,15 +654,27 @@
         modelSelect.value = provider.models.some(model => model.id === selectedModel)
           ? selectedModel
           : provider.models[0].id;
-        apiKeyLabel.textContent = providerKey === "gemini" ? "API key de Google AI Studio" : "API key de Anthropic";
-        apiKeyInput.placeholder = providerKey === "gemini" ? "Pega tu clave de Google AI Studio" : "Pega tu clave de Anthropic";
+        const providerLabels = {
+          groq: { key: "API key de Groq", placeholder: "Pega tu clave de Groq", url: "https://console.groq.com/keys", link: "Obtener API key gratis en Groq ↗" },
+          gemini: { key: "API key de Google AI Studio", placeholder: "Pega tu clave de Google AI Studio", url: "https://aistudio.google.com/app/apikey", link: "Obtener clave gratis en Google AI Studio ↗" },
+          anthropic: { key: "API key de Anthropic", placeholder: "Pega tu clave de Anthropic", url: "", link: "" }
+        };
+        const labels = providerLabels[providerKey];
+        apiKeyLabel.textContent = labels.key;
+        apiKeyInput.placeholder = labels.placeholder;
         providerHelp.textContent = provider.freeTier
-          ? "Google AI Studio ofrece una cuota gratuita sujeta a límites, disponibilidad y cambios del proveedor."
+          ? `${provider.name} ofrece acceso gratuito sujeto a límites y disponibilidad que pueden cambiar.`
           : "Anthropic puede cobrar por el uso según tu cuenta y el modelo elegido.";
-        modelHelp.textContent = providerKey === "gemini"
-          ? "Gemini 3.5 Flash-Lite prioriza la velocidad. La cuota gratuita puede tener límites."
-          : "Haiku prioriza velocidad; Sonnet ofrece un balance; Opus es para tareas más complejas.";
-        getApiKey.hidden = providerKey !== "gemini";
+        modelHelp.textContent = providerKey === "groq"
+          ? "GPT-OSS 20B prioriza velocidad; GPT-OSS 120B es más avanzado. Ambos tienen límites gratuitos."
+          : providerKey === "gemini"
+            ? "Gemini 3.5 Flash-Lite prioriza velocidad y puede estar sujeto a cuota."
+            : "Haiku prioriza velocidad; Sonnet ofrece un balance; Opus es para tareas más complejas.";
+        getApiKey.hidden = !labels.url;
+        if (labels.url) {
+          getApiKey.href = labels.url;
+          getApiKey.textContent = labels.link;
+        }
       }
 
       function newSession() {
