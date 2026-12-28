@@ -450,25 +450,24 @@
         <div class="settings-field" id="provider-field">
           <label for="provider-select">Proveedor de IA</label>
           <select id="provider-select">
-            <option value="groq">Groq · Gratis con límites</option>
             <option value="gemini">Google Gemini · Gratis con límites</option>
+            <option value="groq">Groq · Gratis con límites</option>
             <option value="anthropic">Anthropic Claude · Según tu plan</option>
           </select>
-          <p class="settings-help" id="provider-help">Groq ofrece acceso gratuito con límites de uso que pueden cambiar.</p>
+          <p class="settings-help" id="provider-help">Google AI Studio ofrece una cuota sujeta a disponibilidad y límites de uso.</p>
         </div>
         <div class="settings-field">
           <label for="model-select">Versión de IA</label>
           <select id="model-select">
-            <option value="openai/gpt-oss-20b">GPT-OSS 20B · Rápida</option>
-            <option value="openai/gpt-oss-120b">GPT-OSS 120B · Avanzada</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · Rápida</option>
           </select>
-          <p class="settings-help" id="model-help">Elegí el modelo rápido o el más avanzado; ambos están sujetos a los límites gratuitos de Groq.</p>
+          <p class="settings-help" id="model-help">Gemini 3.5 Flash-Lite responde mediante la Interactions API.</p>
         </div>
         <div class="settings-field" id="key-field">
-          <label for="api-key" id="api-key-label">API key de Groq</label>
-          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave de Groq">
+          <label for="api-key" id="api-key-label">API key de Google AI Studio</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave de Google AI Studio">
           <p class="settings-help" id="key-help">La clave se guarda solo en la memoria del servidor hasta reiniciarlo. No se almacena en el navegador.</p>
-          <a class="settings-help" id="get-api-key" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Obtener API key gratis en Groq ↗</a>
+          <a class="settings-help" id="get-api-key" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener API key en Google AI Studio ↗</a>
         </div>
         <p class="settings-message" id="settings-message" role="status"></p>
         <div class="settings-actions">
@@ -633,7 +632,7 @@
           providerSelect.value = status.provider;
           setProviderOptions(status.provider, status.model);
           settingsMessage.textContent = publicMode
-            ? "Servidor público: el administrador configura GROQ_API_KEY en Render; todos comparten su cuota."
+            ? `Servidor público: el administrador configura ${status.provider === "gemini" ? "GEMINI_API_KEY" : status.provider === "groq" ? "GROQ_API_KEY" : "ANTHROPIC_API_KEY"} en Render; todos comparten su cuota.`
             : "";
         } catch {
           modelStatus.textContent = "Servidor no disponible";

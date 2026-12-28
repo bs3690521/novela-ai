@@ -8,8 +8,8 @@ services:
     healthCheckPath: /api/status
     envVars:
       - key: NOVELA_PROVIDER
-        value: groq
+        value: gemini
       - key: NOVELA_PUBLIC_MODE
         value: "true"
-      - key: GROQ_API_KEY
+      - key: GEMINI_API_KEY
         sync: false

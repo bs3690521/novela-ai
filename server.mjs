@@ -39,15 +39,14 @@ const apiKeys = {
 };
 const publicMode = process.env.NOVELA_PUBLIC_MODE === "true";
 const requestedProvider = process.env.NOVELA_PROVIDER;
-let activeProvider = Object.hasOwn(providers, requestedProvider)
+const configuredProvider = ["gemini", "groq", "anthropic"].find(provider => apiKeys[provider]);
+let activeProvider = Object.hasOwn(providers, requestedProvider) && (apiKeys[requestedProvider] || !publicMode)
   ? requestedProvider
-  : apiKeys.groq
-    ? "groq"
-    : apiKeys.anthropic && !apiKeys.gemini
-      ? "anthropic"
-      : apiKeys.gemini
-        ? "gemini"
-        : "groq";
+  : publicMode && configuredProvider
+    ? configuredProvider
+    : Object.hasOwn(providers, requestedProvider)
+      ? requestedProvider
+      : configuredProvider || "gemini";
 const modelEnvironment = {
   groq: "GROQ_MODEL",
   gemini: "GEMINI_MODEL",
