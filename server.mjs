@@ -58,8 +58,12 @@ let activeModel = initialModel && Object.hasOwn(providers[activeProvider].models
   : Object.keys(providers[activeProvider].models)[0];
 const maxBodyBytes = 1024 * 1024;
 const chatRequestsPerMinute = Number(process.env.CHAT_REQUESTS_PER_MINUTE || 60);
-let chatWindowStartedAt = Date.now();
-let chatRequestsInWindow = 0;
+const imageRequestsPerMinute = Number(process.env.IMAGE_REQUESTS_PER_MINUTE || 5);
+const imageModel = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+const requestLimits = {
+  chat: { limit: chatRequestsPerMinute, windowStartedAt: Date.now(), count: 0 },
+  image: { limit: imageRequestsPerMinute, windowStartedAt: Date.now(), count: 0 }
+};
 const systemPrompt = [
   "Sos Novela, una asistente de IA útil, cálida y clara.",
   "Respondé en español y adaptá el tono al usuario.",
@@ -67,6 +71,67 @@ const systemPrompt = [
   "Si falta información importante, hacé una pregunta breve en vez de inventar.",
   "No afirmes haber realizado acciones que no podés ejecutar."
 ].join(" ");
+
+function consumeRateLimit(kind) {
+  const limit = requestLimits[kind];
+  const now = Date.now();
+  if (now - limit.windowStartedAt >= 60_000) {
+    limit.windowStartedAt = now;
+    limit.count = 0;
+  }
+  if (limit.count >= limit.limit) return false;
+  limit.count += 1;
+  return true;
+}
+
+function extractSources(result) {
+  const sources = [];
+  const seen = new Set();
+  function visit(value) {
+    if (!value || typeof value !== "object" || sources.length >= 5) return;
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (sources.length >= 5) break;
+        visit(entry);
+      }
+      return;
+    }
+    for (const candidate of [value, value.web, value.url_citation]) {
+      const rawUrl = candidate?.url || candidate?.uri;
+      if (typeof rawUrl !== "string" || typeof candidate?.title !== "string") continue;
+      try {
+        const url = new URL(rawUrl);
+        if (!["http:", "https:"].includes(url.protocol) || seen.has(url.href)) continue;
+        seen.add(url.href);
+        sources.push({ title: candidate.title.slice(0, 200), url: url.href });
+      } catch {
+        continue;
+      }
+      if (sources.length >= 5) return;
+    }
+    for (const entry of Object.values(value)) {
+      if (sources.length >= 5) break;
+      visit(entry);
+    }
+  }
+  visit(result);
+  return sources;
+}
+
+function extractGeminiText(result) {
+  const outputs = Array.isArray(result?.outputs) && result.outputs.length
+    ? result.outputs
+    : Array.isArray(result?.steps)
+      ? result.steps
+      : [];
+  return outputs
+    .filter(output => ["model_output", "text", "text_output"].includes(output.type))
+    .flatMap(output => Array.isArray(output.content) ? output.content : [output])
+    .filter(item => (!item.type || item.type === "text") && typeof item.text === "string")
+    .map(item => item.text)
+    .join("\n")
+    .trim();
+}
 
 function sendJson(response, status, data) {
   response.writeHead(status, {
@@ -133,17 +198,19 @@ async function handleChat(request, response) {
     sendJson(response, 400, { error: "El último mensaje debe ser del usuario." });
     return;
   }
-
-  const now = Date.now();
-  if (now - chatWindowStartedAt >= 60_000) {
-    chatWindowStartedAt = now;
-    chatRequestsInWindow = 0;
+  if (payload.webSearch !== undefined && typeof payload.webSearch !== "boolean") {
+    sendJson(response, 400, { error: "La opción de búsqueda web no es válida." });
+    return;
   }
-  if (chatRequestsInWindow >= chatRequestsPerMinute) {
+  if (payload.webSearch && providerKey !== "gemini") {
+    sendJson(response, 400, { error: "La búsqueda web está disponible cuando usás Google Gemini." });
+    return;
+  }
+
+  if (!consumeRateLimit("chat")) {
     sendJson(response, 429, { error: "Novela alcanzó el límite temporal de mensajes. Esperá un minuto e intentá de nuevo." });
     return;
   }
-  chatRequestsInWindow += 1;
 
   const upstream = providerKey === "groq"
     ? await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -171,6 +238,7 @@ async function handleChat(request, response) {
           })),
           system_instruction: systemPrompt,
           generation_config: { max_output_tokens: 1200 },
+          ...(payload.webSearch ? { tools: [{ type: "google_search" }] } : {}),
           store: false
         }),
         signal: AbortSignal.timeout(60000)
@@ -199,13 +267,7 @@ async function handleChat(request, response) {
   const reply = providerKey === "groq"
     ? result?.choices?.[0]?.message?.content?.trim()
     : providerKey === "gemini"
-      ? result?.steps
-      ?.filter(step => step.type === "model_output")
-      .flatMap(step => Array.isArray(step.content) ? step.content : [])
-      .filter(item => item.type === "text" && typeof item.text === "string")
-      .map(item => item.text)
-      .join("\n")
-      .trim()
+      ? extractGeminiText(result)
       : Array.isArray(result?.content)
         ? result.content.filter(item => item.type === "text").map(item => item.text).join("\n").trim()
         : "";
@@ -213,7 +275,66 @@ async function handleChat(request, response) {
     sendJson(response, 502, { error: `${provider.name} no devolvió texto. Intentá de nuevo.` });
     return;
   }
-  sendJson(response, 200, { reply });
+  sendJson(response, 200, {
+    reply,
+    sources: providerKey === "gemini" && payload.webSearch ? extractSources(result) : []
+  });
+}
+
+async function handleImageGeneration(request, response) {
+  if (activeProvider !== "gemini") {
+    sendJson(response, 400, { error: "La generación de imágenes está disponible cuando usás Google Gemini." });
+    return;
+  }
+  const apiKey = apiKeys.gemini;
+  if (!apiKey) {
+    sendJson(response, 503, { error: "Configurá una API key de Google AI Studio en el servidor para crear imágenes." });
+    return;
+  }
+  const payload = await readJson(request);
+  if (typeof payload.prompt !== "string" || !payload.prompt.trim() || payload.prompt.length > 2000) {
+    sendJson(response, 400, { error: "Escribí una descripción de imagen de hasta 2000 caracteres." });
+    return;
+  }
+  if (!consumeRateLimit("image")) {
+    sendJson(response, 429, { error: "Se alcanzó el límite temporal de imágenes. Esperá un minuto e intentá de nuevo." });
+    return;
+  }
+  const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(imageModel)}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: `Crea una imagen basada en esta descripción. No expliques el proceso; genera la imagen solicitada.\n\n${payload.prompt.trim()}` }] }],
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+    }),
+    signal: AbortSignal.timeout(90_000)
+  });
+  const result = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    const message = result?.error?.message || `Google Gemini respondió con el estado ${upstream.status}.`;
+    sendJson(response, upstream.status, { error: message });
+    return;
+  }
+  const parts = result?.candidates?.flatMap(candidate => candidate?.content?.parts || []) || [];
+  const imagePart = parts.find(part => {
+    const inlineData = part.inlineData || part.inline_data;
+    return typeof inlineData?.data === "string";
+  });
+  const inlineData = imagePart?.inlineData || imagePart?.inline_data;
+  const mimeType = inlineData?.mimeType || inlineData?.mime_type;
+  if (!imagePart || !["image/png", "image/jpeg", "image/webp"].includes(mimeType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(inlineData.data)) {
+    sendJson(response, 502, { error: "Gemini no devolvió una imagen válida. Probá con otra descripción o intentá más tarde." });
+    return;
+  }
+  const description = parts
+    .filter(part => typeof part.text === "string")
+    .map(part => part.text)
+    .join("\n")
+    .trim();
+  sendJson(response, 200, {
+    reply: description || "Aquí tienes la imagen que pediste.",
+    image: `data:${mimeType};base64,${inlineData.data}`
+  });
 }
 
 async function handleSettings(request, response) {
@@ -269,6 +390,10 @@ const server = createServer(async (request, response) => {
         providerName: providers[activeProvider].name,
         freeTier: providers[activeProvider].freeTier,
         publicMode,
+        capabilities: {
+          webSearch: activeProvider === "gemini",
+          imageGeneration: activeProvider === "gemini"
+        },
         model: activeModel,
         modelName: providers[activeProvider].models[activeModel],
         providers: Object.fromEntries(Object.entries(providers)
@@ -292,13 +417,17 @@ const server = createServer(async (request, response) => {
       await handleChat(request, response);
       return;
     }
+    if (request.method === "POST" && url.pathname === "/api/images") {
+      await handleImageGeneration(request, response);
+      return;
+    }
     sendJson(response, 404, { error: "No se encontró esa ruta." });
   } catch (error) {
     if (response.headersSent) {
       response.destroy();
       return;
     }
-    const status = error.status || (error.name === "TimeoutError" ? 504 : 500);
+    const status = error.status || (["TimeoutError", "AbortError"].includes(error.name) ? 504 : 500);
     if (status >= 500) console.error("Error procesando el pedido de Novela:", error.message);
     sendJson(response, status, {
       error: status === 504 ? "La respuesta tardó demasiado. Intentá de nuevo." : error.message || "Ocurrió un error en el servidor."

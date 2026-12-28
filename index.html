@@ -24,6 +24,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html { scrollbar-color: #464451 transparent; }
     body {
       margin: 0;
@@ -355,6 +356,22 @@
     .message-text { color: #eeedf3; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .message-text p { margin: 0 0 9px; }
     .message-text p:last-child { margin-bottom: 0; }
+    .message-image { display: block; width: min(100%, 440px); max-height: 520px; margin-top: 12px; border: 1px solid #3a3947; border-radius: 14px; background: #171820; object-fit: contain; }
+    .message-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .message-action {
+      min-height: 28px;
+      padding: 0 9px;
+      border: 1px solid #383844;
+      border-radius: 8px;
+      color: #bcb9c9;
+      background: #20212a;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .message-action:hover { border-color: #69578b; color: #eee8ff; }
+    .source-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .source-list a { display: inline-block; max-width: 250px; overflow: hidden; padding: 4px 8px; border: 1px solid #393743; border-radius: 8px; color: #c9b7f5; background: #24222e; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .source-list a:hover { border-color: #79649f; color: #eee8ff; }
     .typing { display: flex; gap: 4px; padding: 7px 0; }
     .typing i { width: 6px; height: 6px; border-radius: 50%; background: #c5afff; animation: pulse 1s infinite ease-in-out; }
     .typing i:nth-child(2) { animation-delay: .15s; }
@@ -390,6 +407,28 @@
     }
     textarea::placeholder { color: #9b99a7; }
     .composer-tools { display: flex; align-items: center; justify-content: space-between; }
+    .composer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .tool-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 9px;
+      border: 1px solid #3b3b48;
+      border-radius: 10px;
+      color: #c7c5d1;
+      background: #24252f;
+      font-size: 11px;
+      cursor: pointer;
+      transition: color .16s ease, border-color .16s ease, background .16s ease;
+    }
+    .tool-button:hover:not(:disabled) { border-color: #69578b; color: #f2edff; background: #2c2937; }
+    .tool-button[aria-pressed="true"] { border-color: #8065bd; color: #e5d9ff; background: #332b45; box-shadow: inset 0 0 0 1px #a98bff1c; }
+    .tool-button:disabled { cursor: not-allowed; opacity: .48; }
+    .tool-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
+    .tool-button.recording { border-color: #d86a7a; color: #ffc0c7; background: #48272e; animation: pulse 1.2s infinite ease-in-out; }
+    .composer-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; margin: 6px 2px 0; }
+    .feature-status { min-height: 16px; margin: 0; color: #b1a1d5; font-size: 10px; text-align: right; }
     .composer-hint { color: #92919f; font-size: 11px; }
     .send-button {
       display: grid;
@@ -471,16 +510,23 @@
       h1 { font-size: clamp(28px, 8vw, 36px); letter-spacing: -1.1px; }
       .welcome-copy { margin-bottom: 24px; }
       .composer-wrap { padding: 8px 12px 12px; }
+      .composer-meta { align-items: flex-start; flex-direction: column; gap: 2px; }
+      .feature-status { text-align: left; }
       .suggestions { grid-template-columns: 1fr; gap: 8px; }
       .suggestion { min-height: 68px; padding: 11px 38px 10px 13px; }
       .message-body { max-width: 86%; }
-      .composer-hint { max-width: calc(100% - 48px); font-size: 10px; }
+      .composer-tools { align-items: flex-end; gap: 8px; }
+      .composer-actions { gap: 5px; }
+      .tool-button { min-height: 31px; gap: 4px; padding: 0 7px; font-size: 10px; }
+      .composer-hint { display: none; }
       .disclaimer { max-width: 380px; margin-right: auto; margin-left: auto; line-height: 1.45; }
     }
     @media (max-width: 380px) {
       .crumb { display: none; }
       .topbar-left > span:first-of-type { display: none; }
       .api-button { gap: 4px; padding: 0 7px; }
+      .composer-actions { flex-wrap: nowrap; gap: 3px; }
+      .tool-button { gap: 3px; padding: 0 4px; font-size: 9px; }
       .suggestion span { font-size: 10px; }
     }
     @media (min-width: 1100px) and (min-height: 760px) {
@@ -566,13 +612,30 @@
             <div class="input-shell">
               <textarea id="prompt" rows="1" aria-label="Escribe tu mensaje" placeholder="Preguntale lo que quieras a Novela..."></textarea>
               <div class="composer-tools">
-                <span class="composer-hint">Enter para enviar · Shift + Enter para nueva línea</span>
+                <div class="composer-actions" aria-label="Herramientas del mensaje">
+                  <button class="tool-button" id="search-toggle" type="button" aria-pressed="false" title="Buscar información actual en la web">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                    <span>Buscar web</span>
+                  </button>
+                  <button class="tool-button" id="image-toggle" type="button" aria-pressed="false" title="Crear una imagen a partir de tu descripción">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="9.5" r="1.5" stroke="currentColor" stroke-width="1.5"/><path d="m5 17 4.5-4 3 2 3.5-4 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Crear imagen</span>
+                  </button>
+                  <button class="tool-button" id="voice-button" type="button" aria-label="Dictar por voz" title="Dictar por voz">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                    <span>Dictar</span>
+                  </button>
+                </div>
                 <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensaje">
                   <svg viewBox="0 0 24 24" fill="none"><path d="M12 19V5m0 0L6 11m6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
               </div>
+              <div class="composer-meta">
+                <span class="composer-hint">Enter para enviar · Shift + Enter para nueva línea</span>
+                <p class="feature-status" id="feature-status" role="status" aria-live="polite"></p>
+              </div>
             </div>
-            <p class="disclaimer">Tus mensajes se envían al proveedor de IA seleccionado para generar respuestas. No incluyas información sensible.</p>
+            <p class="disclaimer">El dictado se convierte en texto antes de enviarse. La búsqueda web e imágenes dependen de Gemini y sus cuotas; no incluyas información sensible.</p>
           </form>
         </div>
       </section>
@@ -629,6 +692,10 @@
       const sessionCount = document.querySelector("#session-count");
       const chatScroll = document.querySelector("#chat-scroll");
       const sendButton = document.querySelector("#send-button");
+      const searchToggle = document.querySelector("#search-toggle");
+      const imageToggle = document.querySelector("#image-toggle");
+      const voiceButton = document.querySelector("#voice-button");
+      const featureStatus = document.querySelector("#feature-status");
       const sidebar = document.querySelector("#sidebar");
       const modelStatus = document.querySelector("#model-status");
       const modelIndicator = document.querySelector("#model-indicator");
@@ -651,9 +718,15 @@
       const removeApiKeyButton = document.querySelector("#remove-api-key");
       let providerCatalog = {};
       let publicMode = false;
+      let capabilities = { webSearch: false, imageGeneration: false };
       let sessions = loadSessions();
       let activeId = null;
       let waiting = false;
+      let webSearchEnabled = false;
+      let imageMode = false;
+      let speechRecognition = null;
+      let activeSpeechButton = null;
+      let voiceBase = "";
 
       function loadSessions() {
         try {
@@ -667,7 +740,11 @@
 
       function saveSessions() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+          const savedSessions = sessions.map(session => ({
+            ...session,
+            messages: session.messages.map(({ image, ...message }) => message)
+          }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(savedSessions));
         } catch (error) {
           console.warn("No se pudo guardar el historial en este navegador.", error);
         }
@@ -704,6 +781,64 @@
         text.className = "message-text";
         text.textContent = message.content;
         body.append(text);
+        if (message.role === "assistant" && typeof message.image === "string" && /^data:image\/(?:png|jpeg|webp);base64,/.test(message.image)) {
+          const image = document.createElement("img");
+          image.className = "message-image";
+          image.src = message.image;
+          image.alt = message.content || "Imagen generada por Novela";
+          body.append(image);
+        }
+        if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
+          const sources = document.createElement("ul");
+          sources.className = "source-list";
+          message.sources.forEach(source => {
+            try {
+              const url = new URL(source.url);
+              if (!["http:", "https:"].includes(url.protocol)) return;
+              const item = document.createElement("li");
+              const link = document.createElement("a");
+              link.href = url.href;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.textContent = source.title || url.hostname;
+              link.title = source.title || url.href;
+              item.append(link);
+              sources.append(item);
+            } catch {}
+          });
+          if (sources.childElementCount) body.append(sources);
+        }
+        if (message.role === "assistant" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
+          const actions = document.createElement("div");
+          actions.className = "message-actions";
+          const speakButton = document.createElement("button");
+          speakButton.className = "message-action";
+          speakButton.type = "button";
+          speakButton.textContent = "▶ Escuchar";
+          speakButton.setAttribute("aria-label", "Escuchar respuesta de Novela");
+          speakButton.addEventListener("click", () => {
+            if (activeSpeechButton === speakButton) {
+              window.speechSynthesis.cancel();
+              speakButton.textContent = "▶ Escuchar";
+              activeSpeechButton = null;
+              return;
+            }
+            window.speechSynthesis.cancel();
+            if (activeSpeechButton) activeSpeechButton.textContent = "▶ Escuchar";
+            const utterance = new SpeechSynthesisUtterance(message.content);
+            utterance.lang = "es-AR";
+            speakButton.textContent = "■ Detener";
+            activeSpeechButton = speakButton;
+            utterance.onend = utterance.onerror = () => {
+              if (activeSpeechButton !== speakButton) return;
+              speakButton.textContent = "▶ Escuchar";
+              activeSpeechButton = null;
+            };
+            window.speechSynthesis.speak(utterance);
+          });
+          actions.append(speakButton);
+          body.append(actions);
+        }
         row.append(avatar, body);
         conversation.append(row);
       }
@@ -753,6 +888,13 @@
           const status = await response.json();
           providerCatalog = status.providers || {};
           publicMode = Boolean(status.publicMode);
+          capabilities = status.capabilities || { webSearch: false, imageGeneration: false };
+          searchToggle.disabled = !capabilities.webSearch;
+          imageToggle.disabled = !capabilities.imageGeneration;
+          searchToggle.title = capabilities.webSearch ? "Buscar información actual en la web" : "La búsqueda web requiere Google Gemini";
+          imageToggle.title = capabilities.imageGeneration ? "Crear una imagen (puede tener límites o costos)" : "La generación de imágenes requiere Google Gemini";
+          if (!capabilities.webSearch) setSearchMode(false);
+          if (!capabilities.imageGeneration) setImageMode(false);
           modelStatus.textContent = status.configured
             ? `${status.providerName} · ${status.modelName}`
             : `Configura ${status.providerName}`;
@@ -824,9 +966,31 @@
         activeId = null;
         input.value = "";
         input.style.height = "42px";
+        setSearchMode(false);
+        setImageMode(false);
+        featureStatus.textContent = "";
         sidebar.classList.remove("open");
         render();
         input.focus();
+      }
+
+      function setSearchMode(enabled) {
+        webSearchEnabled = enabled;
+        searchToggle.setAttribute("aria-pressed", String(enabled));
+        searchToggle.classList.toggle("active", enabled);
+      }
+
+      function setImageMode(enabled) {
+        imageMode = enabled;
+        imageToggle.setAttribute("aria-pressed", String(enabled));
+        imageToggle.classList.toggle("active", enabled);
+        input.placeholder = enabled ? "Describe la imagen que quieres crear..." : "Preguntale lo que quieras a Novela...";
+      }
+
+      function setFeatureButtonsDisabled(disabled) {
+        searchToggle.disabled = disabled || !capabilities.webSearch;
+        imageToggle.disabled = disabled || !capabilities.imageGeneration;
+        voiceButton.disabled = disabled || !speechRecognition;
       }
 
       function renderError(message) {
@@ -853,6 +1017,11 @@
       async function submitMessage(value) {
         const text = (value ?? input.value).trim();
         if (!text || waiting) return;
+        const requestMode = imageMode ? "image" : webSearchEnabled ? "search" : "chat";
+        if (requestMode === "image") {
+          setImageMode(false);
+          featureStatus.textContent = "Creando tu imagen... Puede tardar un poco.";
+        }
         if (!activeSession()) {
           activeId = makeId();
           sessions.push({ id: activeId, title: text.slice(0, 38) + (text.length > 38 ? "…" : ""), messages: [] });
@@ -863,9 +1032,15 @@
         input.style.height = "42px";
         waiting = true;
         sendButton.disabled = true;
+        setFeatureButtonsDisabled(true);
         const typing = document.createElement("article");
         typing.className = "message assistant";
-        typing.innerHTML = '<span class="avatar" aria-hidden="true">N</span><div class="message-body"><div class="message-label">Novela está pensando</div><div class="typing" aria-label="Escribiendo"><i></i><i></i><i></i></div></div>';
+        const thinkingLabel = requestMode === "image"
+          ? "Novela está creando tu imagen"
+          : requestMode === "search"
+            ? "Novela está buscando en la web"
+            : "Novela está pensando";
+        typing.innerHTML = `<span class="avatar" aria-hidden="true">N</span><div class="message-body"><div class="message-label">${thinkingLabel}</div><div class="typing" aria-label="Escribiendo"><i></i><i></i><i></i></div></div>`;
         conversation.append(typing);
         welcome.hidden = true;
         renderHistory();
@@ -873,17 +1048,29 @@
         scrollToBottom();
         saveSessions();
         try {
-          const response = await fetch("/api/chat", {
+          const response = await fetch(requestMode === "image" ? "/api/images" : "/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: session.messages.map(message => ({ role: message.role, content: message.content }))
-            })
+            body: JSON.stringify(requestMode === "image"
+              ? { prompt: text }
+              : {
+                messages: session.messages.map(message => ({ role: message.role, content: message.content })),
+                webSearch: requestMode === "search"
+              })
           });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error || `Error del servidor (${response.status}).`);
           typing.remove();
-          session.messages.push({ role: "assistant", content: result.reply });
+          session.messages.push({
+            role: "assistant",
+            content: result.reply,
+            ...(requestMode === "image" ? { image: result.image } : {}),
+            ...(requestMode === "search" && Array.isArray(result.sources) ? { sources: result.sources } : {})
+          });
+          if (requestMode === "image") featureStatus.textContent = "Imagen lista. Las imágenes no se guardan en el historial local.";
+          if (requestMode === "search") featureStatus.textContent = result.sources?.length
+            ? `Búsqueda web lista · ${result.sources.length} fuentes`
+            : "Búsqueda web lista";
           saveSessions();
           render();
         } catch (error) {
@@ -892,8 +1079,67 @@
         } finally {
           waiting = false;
           sendButton.disabled = false;
+          setFeatureButtonsDisabled(false);
           input.focus();
         }
+      }
+
+      searchToggle.addEventListener("click", () => {
+        const enabled = !webSearchEnabled;
+        setSearchMode(enabled);
+        if (enabled) setImageMode(false);
+        featureStatus.textContent = enabled ? "Esta consulta buscará información actual en la web." : "";
+      });
+      imageToggle.addEventListener("click", () => {
+        const enabled = !imageMode;
+        setImageMode(enabled);
+        if (enabled) setSearchMode(false);
+        featureStatus.textContent = enabled
+          ? "Describe la imagen. La generación puede tener límites o costos en Google."
+          : "";
+        input.focus();
+      });
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        speechRecognition = new SpeechRecognition();
+        speechRecognition.lang = "es-AR";
+        speechRecognition.interimResults = true;
+        speechRecognition.continuous = false;
+        speechRecognition.onstart = () => {
+          voiceButton.classList.add("recording");
+          voiceButton.setAttribute("aria-label", "Detener dictado");
+          featureStatus.textContent = "Te estoy escuchando...";
+        };
+        speechRecognition.onresult = event => {
+          const transcript = Array.from(event.results).map(result => result[0].transcript).join("");
+          input.value = [voiceBase, transcript].filter(Boolean).join(" ");
+          input.dispatchEvent(new Event("input"));
+        };
+        speechRecognition.onerror = event => {
+          featureStatus.textContent = event.error === "not-allowed"
+            ? "Permite el acceso al micrófono en tu navegador para dictar."
+            : `No se pudo iniciar el dictado (${event.error}).`;
+        };
+        speechRecognition.onend = () => {
+          voiceButton.classList.remove("recording");
+          voiceButton.setAttribute("aria-label", "Dictar por voz");
+          if (input.value.trim() !== voiceBase) featureStatus.textContent = "Dictado listo. Revisa el texto y envíalo.";
+        };
+        voiceButton.addEventListener("click", () => {
+          if (voiceButton.classList.contains("recording")) {
+            speechRecognition.stop();
+            return;
+          }
+          voiceBase = input.value.trim();
+          try {
+            speechRecognition.start();
+          } catch (error) {
+            featureStatus.textContent = error.message || "No se pudo iniciar el dictado.";
+          }
+        });
+      } else {
+        voiceButton.disabled = true;
+        voiceButton.title = "El dictado por voz no está disponible en este navegador.";
       }
 
       document.querySelector("#composer").addEventListener("submit", event => {
